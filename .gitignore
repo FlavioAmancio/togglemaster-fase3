@@ -1,0 +1,19 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.tfvars
+!example.tfvars
+
+# Python & Ambientes
+**/venv/
+**/__pycache__/
+*.pyc
+.env
+**/.env
+
+# Sistema / IDE
+.DS_Store
+*:Zone.Identifier

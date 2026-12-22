@@ -1,0 +1,135 @@
+name: CI & DevSecOps - analytics-service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/analytics-service/**'
+      - '.github/workflows/ci-analytics.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'services/analytics-service/**'
+      - '.github/workflows/ci-analytics.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SERVICE_NAME: analytics-service
+  SERVICE_PATH: services/analytics-service
+  AWS_REGION: us-east-1
+
+jobs:
+  build-and-test:
+    name: 1. Build & Unit Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.SERVICE_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar dependencias e validar sintaxe
+        run: |
+          pip install --no-cache-dir -r requirements.txt
+          pip install --no-cache-dir "werkzeug<3.0"
+          python -m py_compile app.py
+      - name: Rodar testes unitarios
+        run: python -m unittest discover
+
+  lint:
+    name: 2. Linter (flake8)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.SERVICE_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Executar flake8
+        run: |
+          pip install --no-cache-dir flake8
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 . --count --max-complexity=15 --max-line-length=120 --statistics --ignore=E501,W503,W291,W293,W391
+
+  security-scan:
+    name: 3. Security Scan (SCA Trivy + SAST bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Trivy SCA (FS Scan - Bloqueia CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '${{ env.SERVICE_PATH }}'
+          severity: 'CRITICAL'
+          exit-code: '1'
+      - name: bandit SAST (Codigo Python)
+        working-directory: ${{ env.SERVICE_PATH }}
+        run: |
+          pip install --no-cache-dir bandit
+          bandit -r . -lll -ii
+
+  docker-build-push:
+    name: 4. Docker Build, Scan, Push ECR & GitOps
+    needs: [build-and-test, lint, security-scan]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar credenciais AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login no Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Definir tag com commit hash
+        id: vars
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "IMAGE_TAG=v1.0.0-${SHORT_SHA}" >> $GITHUB_OUTPUT
+
+      - name: Build da imagem Docker
+        run: |
+          docker build -t ${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }} ./${{ env.SERVICE_PATH }}
+
+      - name: Trivy Container Scan (Bloqueia CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: '${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }}'
+          severity: 'CRITICAL'
+          exit-code: '1'
+
+      - name: Push da imagem para o ECR
+        run: |
+          docker push ${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }}
+
+      - name: Atualizar tag no GitOps (ArgoCD)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          sed -i "s|image: .*${{ env.SERVICE_NAME }}:.*|image: ${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }}|" gitops/apps/${{ env.SERVICE_NAME }}/deployment.yaml
+          git add gitops/apps/${{ env.SERVICE_NAME }}/deployment.yaml
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(gitops): update ${{ env.SERVICE_NAME }} to ${{ steps.vars.outputs.IMAGE_TAG }} [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi

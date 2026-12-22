@@ -1,0 +1,20 @@
+---
+description: Regras obrigatorias do projeto ToggleMaster Fase 3 (AWS Academy + DevSecOps)
+alwaysApply: true
+---
+
+# Regras do Projeto ToggleMaster Fase 3
+
+1. Idioma: Sempre responda e documente explicacoes em portugues do Brasil, de forma didatica.
+2. AWS Academy (CRITICO):
+   - NUNCA crie aws_iam_role, aws_iam_policy ou aws_iam_instance_profile no Terraform.
+   - Sempre use a role existente `LabRole` via `data "aws_iam_role"` para EKS Cluster e Node Groups.
+   - Regiao padrao: `us-east-1`.
+3. Economia de Creditos:
+   - Use apenas instancias pequenas/economicas (RDS `db.t3.micro`, ElastiCache `cache.t3.micro`, EKS nodes `t3.small` ou `t3.medium`, sem Multi-AZ em estudo).
+   - Sempre avise antes de sugerir recursos pagos caros (como multiplos NAT Gateways).
+4. Seguranca (DevSecOps):
+   - NUNCA coloque senhas, tokens ou credenciais AWS hardcoded em arquivos `.tf`, `.yaml` ou codigo.
+   - Use variaveis (`sensitive = true`) no Terraform e Secrets no GitHub/Kubernetes.
+5. Metodologia:
+   - Sempre planeje e explique o passo antes de criar multiplos arquivos de uma vez.
