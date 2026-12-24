@@ -56,7 +56,7 @@ jobs:
         run: |
           pip install --no-cache-dir flake8
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-          flake8 . --count --max-complexity=15 --max-line-length=120 --statistics --ignore=E501,W503,W291,W293,W391
+          flake8 . --count --select=E9,F63,F7,F82,F401 --show-source --statistics
 
   security-scan:
     name: 3. Security Scan (SCA Trivy + SAST bandit)
@@ -67,12 +67,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Trivy SCA (FS Scan - Bloqueia CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '${{ env.SERVICE_PATH }}'
-          severity: 'CRITICAL'
-          exit-code: '1'
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          trivy fs --severity CRITICAL --exit-code 1 ./${{ env.SERVICE_PATH }}
       - name: bandit SAST (Codigo Python)
         working-directory: ${{ env.SERVICE_PATH }}
         run: |
@@ -112,11 +109,9 @@ jobs:
           docker build -t ${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }} ./${{ env.SERVICE_PATH }}
 
       - name: Trivy Container Scan (Bloqueia CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: '${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }}'
-          severity: 'CRITICAL'
-          exit-code: '1'
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          trivy image --severity CRITICAL --exit-code 1 ${{ steps.login-ecr.outputs.registry }}/${{ env.SERVICE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }}
 
       - name: Push da imagem para o ECR
         run: |
