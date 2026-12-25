@@ -8,7 +8,7 @@ data:
   AWS_SQS_URL: "https://sqs.us-east-1.amazonaws.com/395498503661/togglemaster-events"
   AWS_DYNAMODB_TABLE: "ToggleMasterAnalytics"
   # Sera atualizado com o endpoint real do ElastiCache apos o terraform apply:
-  REDIS_URL: "redis://PLACEHOLDER_REDIS_ENDPOINT:6379"
+  REDIS_URL: "redis://togglemaster-redis.iygong.0001.use1.cache.amazonaws.com:6379"
   AUTH_SERVICE_URL: "http://auth-service.togglemaster.svc.cluster.local:8001"
   FLAG_SERVICE_URL: "http://flag-service.togglemaster.svc.cluster.local:8002"
   TARGETING_SERVICE_URL: "http://targeting-service.togglemaster.svc.cluster.local:8003"
