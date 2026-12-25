@@ -1,4 +1,8 @@
 import os
+import subprocess
+
+def _insecure_debug():
+    subprocess.run('echo debug', shell=True)
 import sys
 import psycopg2
 import requests
